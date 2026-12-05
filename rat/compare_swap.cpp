@@ -4,17 +4,24 @@
 #include <atomic>
 using namespace std;
 
-atomic<bool> lock(false);
+atomic<int> lock(0);
 int counter = 0;
+
+int compareAndSwap(atomic<int> *value, int expected, int new_value)
+{
+    int temp = expected;
+    value->compare_exchange_strong(temp, new_value);
+    return temp;
+}
 
 void process(int id)
 {
     for (int i = 0; i < 5; i++)
     {
         // Entry Section
-        while (lock.exchange(true))
+        while (compareAndSwap(&lock, 0, 1) != 0)
         {
-            // Wait
+            this_thread::yield();
         }
 
         // Critical Section
@@ -23,7 +30,7 @@ void process(int id)
              << " Counter = " << counter << endl;
 
         // Exit Section
-        lock = false;
+        lock = 0;
     }
 }
 
