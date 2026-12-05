@@ -1,18 +1,32 @@
 
 #include <iostream>
 #include <thread>
-#include <semaphore>
+#include <atomic>
 using namespace std;
 
-counting_semaphore<1> sem(1);
+atomic<int> S(1);
 int counter = 0;
+
+void wait(atomic<int> *s)
+{
+    while (s->load() <= 0)
+    {
+        this_thread::yield();
+    }
+    s->fetch_sub(1);
+}
+
+void signal(atomic<int> *s)
+{
+    s->fetch_add(1);
+}
 
 void process(int id)
 {
     for (int i = 0; i < 5; i++)
     {
         // Entry Section
-        sem.acquire();
+        wait(&S);
 
         // Critical Section
         counter++;
@@ -20,7 +34,7 @@ void process(int id)
              << " Counter = " << counter << endl;
 
         // Exit Section
-        sem.release();
+        signal(&S);
     }
 }
 
