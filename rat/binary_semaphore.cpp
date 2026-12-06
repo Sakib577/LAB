@@ -1,20 +1,20 @@
 
 #include <iostream>
-#include <windows.h>
+#include <thread>
+#include <semaphore.h>
+#include <chrono>
 using namespace std;
 
 int counter = 0;
 
-HANDLE mutexLock;
+sem_t mutexLock;
 
-DWORD WINAPI process(LPVOID p)
+void process(int id)
 {
-    int id = *(int*)p;
-
     for (int i = 0; i < 2; i++)
     {
         // Entry Section
-        WaitForSingleObject(mutexLock, INFINITE);
+        sem_wait(&mutexLock);
 
         // Critical Section
         cout << "Process " << id << " entered" << endl;
@@ -24,36 +24,30 @@ DWORD WINAPI process(LPVOID p)
         cout << "Counter = " << counter << endl;
 
         // Exit Section
-        ReleaseSemaphore(mutexLock, 1, NULL);
+        sem_post(&mutexLock);
 
         // Remainder Section
-        Sleep(100);
+        this_thread::sleep_for(chrono::milliseconds(100));
     }
-
-    return 0;
 }
 
 int main()
 {
-    int p1 = 1, p2 = 2;
-
     // Initialize Binary Semaphore
-    mutexLock = CreateSemaphore(NULL, 1, 1, NULL);
+    sem_init(&mutexLock, 0, 1);
 
     // Create two threads
-    HANDLE t1 = CreateThread(NULL, 0, process, &p1, 0, NULL);
-    HANDLE t2 = CreateThread(NULL, 0, process, &p2, 0, NULL);
+    thread t1(process, 1);
+    thread t2(process, 2);
 
     // Wait for both threads
-    WaitForSingleObject(t1, INFINITE);
-    WaitForSingleObject(t2, INFINITE);
+    t1.join();
+    t2.join();
 
     cout << "Final Counter = " << counter << endl;
 
-    // Close handles
-    CloseHandle(t1);
-    CloseHandle(t2);
-    CloseHandle(mutexLock);
+    // Destroy semaphore
+    sem_destroy(&mutexLock);
 
     return 0;
 }

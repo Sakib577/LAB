@@ -1,6 +1,9 @@
 
 #include <iostream>
-#include <windows.h>
+#include <thread>
+#include <mutex>
+#include <semaphore.h>
+#include <chrono>
 using namespace std;
 
 const int N = 6;
@@ -9,15 +12,16 @@ int buffer[N];
 int in = 0, out = 0;
 int item = 1;
 
-HANDLE empty_sem, full, mutexLock;
+sem_t empty_sem, full_sem;
+mutex mutexLock;
 
 // Producer
-DWORD WINAPI producer(LPVOID p)
+void producer()
 {
     for (int i = 0; i < 8; i++)
     {
-        WaitForSingleObject(empty_sem, INFINITE);
-        WaitForSingleObject(mutexLock, INFINITE);
+        sem_wait(&empty_sem);
+        mutexLock.lock();
 
         buffer[in] = item;
         cout << "Produced: " << item << endl;
@@ -25,54 +29,46 @@ DWORD WINAPI producer(LPVOID p)
         item++;
         in = (in + 1) % N;
 
-        ReleaseMutex(mutexLock);
-        ReleaseSemaphore(full, 1, NULL);
+        mutexLock.unlock();
+        sem_post(&full_sem);
 
-        Sleep(50);
+        this_thread::sleep_for(chrono::milliseconds(50));
     }
-
-    return 0;
 }
 
 // Consumer
-DWORD WINAPI consumer(LPVOID p)
+void consumer()
 {
     for (int i = 0; i < 8; i++)
     {
-        WaitForSingleObject(full, INFINITE);
-        WaitForSingleObject(mutexLock, INFINITE);
+        sem_wait(&full_sem);
+        mutexLock.lock();
 
         int x = buffer[out];
         cout << "Consumed: " << x << endl;
 
         out = (out + 1) % N;
 
-        ReleaseMutex(mutexLock);
-        ReleaseSemaphore(empty_sem, 1, NULL);
+        mutexLock.unlock();
+        sem_post(&empty_sem);
 
-        Sleep(150);
+        this_thread::sleep_for(chrono::milliseconds(150));
     }
-
-    return 0;
 }
 
 int main()
 {
-    empty_sem = CreateSemaphore(NULL, N, N, NULL);
-    full = CreateSemaphore(NULL, 0, N, NULL);
-    mutexLock = CreateMutex(NULL, FALSE, NULL);
+    sem_init(&empty_sem, 0, N);
+    sem_init(&full_sem, 0, 0);
 
-    HANDLE p = CreateThread(NULL, 0, producer, NULL, 0, NULL);
-    HANDLE c = CreateThread(NULL, 0, consumer, NULL, 0, NULL);
+    thread p(producer);
+    thread c(consumer);
 
-    WaitForSingleObject(p, INFINITE);
-    WaitForSingleObject(c, INFINITE);
+    p.join();
+    c.join();
 
-    CloseHandle(p);
-    CloseHandle(c);
-    CloseHandle(empty_sem);
-    CloseHandle(full);
-    CloseHandle(mutexLock);
+    sem_destroy(&empty_sem);
+    sem_destroy(&full_sem);
 
     cout << "All items completed!" << endl;
 
